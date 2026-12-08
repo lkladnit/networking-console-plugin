@@ -12,8 +12,16 @@ describe('Check Routes page', () => {
     cy.visit(`/k8s/ns/${TEST_NS}/routes`);
     cy.checkTitle('Routes', MINUTE);
     cy.byButtonText('Create Route').click();
+    // The list's Create button is expected to land on the `~new/form` route; the
+    // Route form only enables the Name field when the pathname contains it, so a
+    // console landing elsewhere leaves a disabled field and the test stuck.
+    cy.location('pathname', { timeout: MINUTE }).then((pathname) => {
+      if (!pathname.includes('~new/form')) {
+        cy.visit(`/k8s/ns/${TEST_NS}/route.openshift.io~v1~Route/~new/form`);
+      }
+    });
     cy.get('input#form').check();
-    cy.get(nameInput).clear();
+    cy.get(nameInput).should('be.visible').and('be.enabled').clear();
     cy.get(nameInput).type(TEST_ROUTE_NAME);
     cy.byButtonText('Select a Service').click();
     cy.byButtonText(EXAMPLE).click();

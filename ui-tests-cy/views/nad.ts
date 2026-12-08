@@ -31,8 +31,14 @@ export const createNAD = (nad: NadData, networkType?: string) => {
   cy.byButtonText('Create NetworkAttachmentDefinition').click();
   cy.get('#form').check();
   cy.get(name, { timeout: 10000 }).should('be.visible');
-  cy.get(name).clear();
-  cy.get(name).type(nad.name);
+  // The form opens with an auto-generated `nad-<adjective>-<noun>` name applied
+  // asynchronously by SyncedEditor; wait for it before touching the field.
+  cy.get(name).should('not.have.value', '');
+  // Clearing the field makes the form regenerate `nad-<adj>-<noun>` for the
+  // empty name before the next keystroke lands (CI produced
+  // `nad-peach-panthernetwork-bridge`), so replace the value in one pass.
+  cy.get(name).type(`{selectall}${nad.name}`);
+  cy.get(name).should('have.value', nad.name);
   if (nad.description) {
     cy.get(description).clear();
     cy.get(description).type(nad.description);
