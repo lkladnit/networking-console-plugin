@@ -13,7 +13,7 @@ TOPO_NS="${TOPO_NS:-topo-test-ns}"
 LOCALNET_NS="${LOCALNET_NS:-localnet-test-ns}"
 UDN_LABEL="k8s.ovn.org/primary-user-defined-network"
 CUDN_LABEL="e2e.networking-console-plugin/cudn"
-CUDN_31_LABEL="e2e.networking-console-plugin/cudn-31"
+CUDN_TOPO_LABEL="e2e.networking-console-plugin/cudn-topo"
 LOCALNET_LABEL="e2e.networking-console-plugin/localnet"
 
 ensure_ns() {
@@ -70,7 +70,7 @@ setup () {
   ensure_primary_udn_ns "${CUDN_NS}" \
     "${UDN_LABEL}: \"\"" \
     "${CUDN_LABEL}: member" \
-    "${CUDN_31_LABEL}: member"
+    "${CUDN_TOPO_LABEL}: member"
   ensure_primary_udn_ns "${TOPO_NS}" \
     "${UDN_LABEL}: \"\"" \
     "${CUDN_LABEL}: member"
@@ -78,7 +78,7 @@ setup () {
 
   # Reused namespaces may predate the membership labels; CUDN and Localnet
   # selection is label based, so enforce them on every run.
-  oc label namespace "${CUDN_NS}" "${UDN_LABEL}=" "${CUDN_LABEL}=member" "${CUDN_31_LABEL}=member" --overwrite >/dev/null
+  oc label namespace "${CUDN_NS}" "${UDN_LABEL}=" "${CUDN_LABEL}=member" "${CUDN_TOPO_LABEL}=member" --overwrite >/dev/null
   oc label namespace "${TOPO_NS}" "${UDN_LABEL}=" "${CUDN_LABEL}=member" --overwrite >/dev/null
   oc label namespace "${LOCALNET_NS}" "${LOCALNET_LABEL}=member" --overwrite >/dev/null
   echo "Setup done."

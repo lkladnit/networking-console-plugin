@@ -6,6 +6,7 @@ export type NadData = {
   mtu?: string;
   name?: string;
   portIsolation?: boolean;
+  resourceName?: string;
   subnet?: string;
   type?: string;
   vlan?: string;

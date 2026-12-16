@@ -23,10 +23,48 @@ const NO_DATA_DASH = '-';
 const rowForPhysicalNetwork = () =>
   cy.get('td[data-label="Network name"]').contains(PHYSICAL_NETWORK_NAME).closest('tr');
 
+// Installed plugin builds remount the table when a source reloads, which drops
+// the controlled search value, so retype until the input keeps it.
+const writeSearch = (value: string, attempts = 5): void => {
+  cy.get(SEARCH_INPUT).clear();
+  cy.get(SEARCH_INPUT).type(value);
+  cy.get(SEARCH_INPUT).then(($input) => {
+    if (($input[0] as HTMLInputElement).value === value || attempts <= 0) return;
+    // eslint-disable-next-line cypress/no-unnecessary-waiting
+    cy.wait(250);
+    writeSearch(value, attempts - 1);
+  });
+};
+
+// The table remounts when a source reloads, which collapses an expanded row
+// after the assertions inside it already ran; re-expand until the link is live.
+const clickConsumersButton = (attempts = 4): void => {
+  cy.contains('button', '0 consumers').then(($button) => {
+    if (Cypress.dom.isVisible($button[0]) || attempts <= 0) {
+      cy.wrap($button).click();
+      return;
+    }
+    rowForPhysicalNetwork().find('button[aria-label="Details"]').click();
+    // eslint-disable-next-line cypress/no-unnecessary-waiting
+    cy.wait(500);
+    clickConsumersButton(attempts - 1);
+  });
+};
+
+const clearSearch = (attempts = 5): void => {
+  cy.get(SEARCH_INPUT).clear();
+  cy.get(SEARCH_INPUT).then(($input) => {
+    if (($input[0] as HTMLInputElement).value === '' || attempts <= 0) return;
+    // eslint-disable-next-line cypress/no-unnecessary-waiting
+    cy.wait(250);
+    clearSearch(attempts - 1);
+  });
+};
+
 let nadCreated = false;
 let readiness: NMStateReadiness = 'unreadable';
 
-describe('OCPNETUI-205: Physical networks page', () => {
+describe('Physical networks page', () => {
   before(() => {
     if (NMSTATE_SIMULATED_ABSENT) {
       // The simulation flips what the page sees, so the real probe would contradict it; keep one
@@ -81,7 +119,7 @@ describe('OCPNETUI-205: Physical networks page', () => {
           cy.contains('td', TEST_NS).should('be.visible');
           cy.contains('td', '400').should('be.visible');
           cy.contains('td', '1500').should('be.visible');
-          cy.contains('button', '0 consumers').click();
+          clickConsumersButton();
         });
 
       cy.get('[aria-label="Consumers modal"]').should('be.visible');
@@ -91,10 +129,9 @@ describe('OCPNETUI-205: Physical networks page', () => {
       cy.get('[aria-label="Consumers modal"] button[aria-label="Close"]').click();
       cy.get('[aria-label="Consumers modal"]').should('not.exist');
 
-      cy.get(SEARCH_INPUT).clear();
-      cy.get(SEARCH_INPUT).type('no-such-physical-network');
+      writeSearch('no-such-physical-network');
       cy.contains('No physical networks match the search.').should('be.visible');
-      cy.get(SEARCH_INPUT).clear();
+      clearSearch();
       rowForPhysicalNetwork().should('exist');
 
       cy.get('[data-test-id="physical-networks-scope-select"]').click();

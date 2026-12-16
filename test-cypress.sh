@@ -35,7 +35,15 @@ do
 done
 
 if [ -z "${spec-}" ]; then
-  spec="tests/all.cy.ts"
+  # Cypress resolves --spec relative to the repo root, not the project dir.
+  spec="ui-tests-cy/tests/all.cy.ts"
+else
+  # Normalize caller paths to repo-root-relative form. The login suite is
+  # imported first inside all.cy.ts, so no separate spec is added here.
+  case "${spec}" in
+    ui-tests-cy/*) ;;
+    *) spec="ui-tests-cy/${spec}" ;;
+  esac
 fi
 
 cleanup

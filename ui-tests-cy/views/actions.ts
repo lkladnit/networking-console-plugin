@@ -1,4 +1,36 @@
+import { MINUTE } from '../utils/const/base';
+
 export const nameInput = 'input#name';
+
+/**
+ * Switch the SyncedEditor create page to its YAML view. The view serialises the
+ * form state into a document, so a test can fill the form, review the YAML that
+ * is submitted, and create from that view.
+ */
+export const switchToYamlView = (kind: string): void => {
+  cy.get('#yaml', { timeout: 2 * MINUTE }).check();
+  // Monaco concatenates its text nodes, so `kind: X` arrives followed directly by
+  // the next key with no word boundary after X.
+  cy.get('.ocs-yaml-editor', { timeout: 3 * MINUTE })
+    .invoke('text')
+    .should('match', new RegExp(`kind:\\s*${kind}`));
+};
+
+/**
+ * The create forms re-seed themselves (and regenerate the name) once they resolve
+ * the resource kind, which can overwrite a typed value after the keystrokes land.
+ * Retype until the value survives a moment.
+ */
+export const typeStableName = (selector: string, value: string, attempts = 6): void => {
+  cy.get(selector).clear();
+  cy.get(selector).type(value);
+  // eslint-disable-next-line cypress/no-unnecessary-waiting
+  cy.wait(1000);
+  cy.get(selector).then(($input) => {
+    if (($input.val() as string) === value || attempts <= 0) return;
+    typeStableName(selector, value, attempts - 1);
+  });
+};
 
 export const getRow = (name: string, within: VoidFunction) =>
   cy.byTestRows('resource-row').contains(name).parents('tr').within(within);

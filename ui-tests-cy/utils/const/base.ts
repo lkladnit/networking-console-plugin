@@ -15,6 +15,7 @@ export const EXAMPLE = 'example';
 export const ALL_PROJ_NS = 'All Projects';
 export const TEST_ROUTE_NAME = 'auto-test-route';
 export const TEST_POL_NAME = 'auto-test-net-policy';
+export const SERVICE_FORM_NAME = 'auto-test-service-form';
 export const TEST_MULTI_NAME = 'auto-test-multi-policy';
 
 export const SECOND = 1000;
@@ -22,7 +23,6 @@ export const MINUTE = 60000;
 
 export const UDN_LABEL = 'k8s.ovn.org/primary-user-defined-network';
 export const CUDN_MEMBER_LABEL = 'e2e.networking-console-plugin/cudn';
-export const CUDN_31_MEMBER_LABEL = 'e2e.networking-console-plugin/cudn-31';
 export const LOCALNET_MEMBER_LABEL = 'e2e.networking-console-plugin/localnet';
 
 export enum K8S_KIND {

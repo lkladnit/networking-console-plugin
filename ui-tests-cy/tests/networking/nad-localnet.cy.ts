@@ -1,26 +1,29 @@
-import { getPublicEnvFlag } from '../../support/env';
-import { adminOnlyDescribe } from '../../utils/const/base';
-import { NAD_LOCALNET } from '../../utils/const/nad';
-import { confirmBtn, createNAD } from '../../views/nad';
-import { row } from '../../views/selector-common';
+import { getPublicEnv } from '../../support/env';
+import { adminOnlyDescribe, K8S_KIND, TEST_NS } from '../../utils/const/base';
+import { NAD_LOCALNET, NAD_LOCALNET_YAML } from '../../utils/const/nad';
+import { createNAD } from '../../views/nad';
+import { deleteRowFromList } from '../../views/selector-common';
 
-// The form validates the physical network name against the cluster's OVN
-// bridge mappings; without any, a secondary localnet NAD cannot be created.
-const describeLocalnet = getPublicEnvFlag('OVN_HAS_BRIDGE_MAPPINGS')
-  ? adminOnlyDescribe
-  : describe.skip;
+// The form validates the physical network name against the localnet names
+// NMState reports on NodeNetworkStates (probed in plugins/index.ts), so type one
+// of the reported names instead of a hardcoded one; without any, a secondary
+// localnet NAD cannot be created and the suite is skipped.
+const localnetNames = (getPublicEnv('OVN_LOCALNET_NAMES') || '').split(',').filter(Boolean);
+const describeLocalnet = localnetNames.length ? adminOnlyDescribe : describe.skip;
+const physicalNetworkName = localnetNames[0];
 
-describeLocalnet('Test secondary localnet NAD', () => {
-  it('create NAD with secondary localnet network', function () {
-    createNAD(NAD_LOCALNET, 'secondary localnet');
+describeLocalnet('NADs page - OVN secondary localnet', () => {
+  it('create NAD with secondary localnet network', () => {
+    createNAD({ ...NAD_LOCALNET, bridge: physicalNetworkName }, 'secondary localnet');
   });
 
-  it('delete NAD', function () {
+  it('create NAD with secondary localnet network (YAML view)', () => {
+    createNAD({ ...NAD_LOCALNET_YAML, bridge: physicalNetworkName }, 'secondary localnet', true);
+    cy.deleteResource(K8S_KIND.NAD, NAD_LOCALNET_YAML.name, TEST_NS);
+  });
+
+  it('delete NAD', () => {
     cy.visitNAD();
-    let nadName;
-    cy.contains(row, nadName).find('.pf-v6-c-table__action').find('button').click();
-    cy.byButtonText('Delete').click();
-    cy.get(confirmBtn).click();
-    cy.contains(row, nadName).should('not.exist');
+    deleteRowFromList(NAD_LOCALNET.name);
   });
 });
