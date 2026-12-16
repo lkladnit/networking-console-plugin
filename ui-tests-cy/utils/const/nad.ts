@@ -2,6 +2,13 @@ import { NadData } from '../types/nad';
 
 export const bridge = 'br0';
 
+export const NAD_BRIDGE_YAML: NadData = {
+  bridge: 'br-yaml',
+  description: 'bridge nad created from the YAML view',
+  name: 'network-bridge-yaml',
+  type: 'Bridge',
+};
+
 export const NAD_BRIDGE: NadData = {
   bridge: bridge,
   description: 'bridge nad',

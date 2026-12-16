@@ -35,8 +35,7 @@ import {
 
 const FIXTURE = 'fixtures/network-topology-nads.yaml';
 
-// TODO(OCPNETUI-31): temporarily disabled — page fails to load; re-enable after investigation
-describe('OCPNETUI-31: Network topology NAD nodes', () => {
+describe('Network topology NAD nodes', () => {
   before(() => {
     cy.login();
     // Another suite may have left a Primary UDN in this namespace, which would
@@ -124,9 +123,7 @@ describe('OCPNETUI-31: Network topology NAD nodes', () => {
     clearTopologySearch();
   });
 
-  // The deployed plugin build does not apply pf-m-selected to the graph nodes,
-  // so canvas selection cannot be asserted until this branch is deployed.
-  it.skip('selects a NAD node when clicked on the canvas', () => {
+  it('selects a NAD node when clicked on the canvas', () => {
     visitAllNamespacesTopology();
     waitForTopologyNodeById(NAD_CNV_BRIDGE_NODE_ID);
     searchTopology(NAD_CNV_BRIDGE);

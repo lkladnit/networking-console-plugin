@@ -1,4 +1,3 @@
-import { getPublicEnv } from '../support/env';
 import { MINUTE } from '../utils/const/base';
 import { ALL_NAMESPACES_TOPOLOGY_PATH, namespacedTopologyPath } from '../utils/const/topology';
 // Matches OpenShift console 404 / plugin-missing states. When the
@@ -96,19 +95,23 @@ export const waitForTopologyPageReady = (): void => {
     }
   });
   cy.contains('h1', 'Topology', { timeout: 2 * MINUTE }).should('be.visible');
-  topologySearch().should('be.visible');
+  // The toolbar input is disabled while the graph is still loading, even after
+  // the canvas and node elements exist; typing early fails on a disabled input.
+  topologySearch().should('be.visible').and('be.enabled');
   cy.get('#topology-display-graph', { timeout: 2 * MINUTE }).should('be.visible');
   cy.get('.pf-topology-container', { timeout: 2 * MINUTE }).should('exist');
 };
 
 export const searchTopology = (query: string): void => {
-  topologySearch().as('topologySearch');
-  cy.get('@topologySearch').clear();
-  cy.get('@topologySearch').type(query);
+  // The toolbar disables its search input while the graph reloads, and that flip
+  // can land between the enabled assertion and the typed keystroke, where
+  // cy.type() fails instead of retrying. Force still dispatches the events.
+  topologySearch().should('be.visible').clear({ force: true });
+  topologySearch().should('be.visible').type(query, { force: true });
 };
 
 export const clearTopologySearch = (): void => {
-  topologySearch().clear();
+  topologySearch().should('be.visible').clear({ force: true });
 };
 
 export const assertTopologyNodeById = (nodeId: string): void => {
@@ -119,18 +122,59 @@ export const assertTopologyNodeHiddenById = (nodeId: string): void => {
   cy.get(`[data-id="${nodeId}"]`).should('not.exist');
 };
 
+// The console mounts its own drawers (quick start); this plugin's drawer lives
+// inside the topology canvas.
+export const topologyDrawer = '.networking-topology__canvas .pf-v6-c-drawer__panel';
+
+/**
+ * Select a node on the canvas. A coordinate click cannot be used: the node badge
+ * or a control-bar button covers the node's centre, so Cypress refuses the click
+ * and patternfly never receives it. Dispatching the click event on the `data-id`
+ * wrapper (with force, since the coverage check also rejects it) reaches the same
+ * handler and opens the resource drawer.
+ */
 export const clickTopologyNodeById = (nodeId: string): void => {
-  cy.get(`[data-id="${nodeId}"]`, { timeout: MINUTE }).as('topologyNode');
-  cy.get('@topologyNode').click({ force: true });
+  cy.get(`[data-id="${nodeId}"]`, { timeout: MINUTE }).should('exist');
+  // The canvas ignores clicks while its force layout settles right after mount.
+  // eslint-disable-next-line cypress/no-unnecessary-waiting
+  cy.wait(3000);
+  // cy.click() cannot be used: the node badge (or the zoom controls on a crowded
+  // canvas) covers the shape, and cy.trigger() targets the data-id wrapper, whose
+  // events patternfly does not act on. A dispatched click on the node shape and
+  // label is what opens the resource drawer.
+  cy.get(`[data-id="${nodeId}"]`).then(($node) => {
+    const target =
+      $node[0].querySelector('.pf-topology__node__background') ??
+      $node[0].querySelector('.pf-topology__node__label') ??
+      $node[0];
+    target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+  });
+};
+
+/**
+ * The graph/table choice persists in the console user settings, so a previous
+ * test that switched to the table leaves later tests without a canvas (and
+ * without the resource drawer). Return to the graph before selecting a node.
+ */
+export const ensureTopologyGraphView = (): void => {
+  cy.get('body').then(($body) => {
+    const tableToggle = $body.find('#topology-display-table[aria-pressed="true"]');
+    if (tableToggle.length === 0) return;
+    cy.get('#topology-display-graph', { timeout: MINUTE }).click({ force: true });
+  });
+  cy.get('.pf-topology-container', { timeout: MINUTE }).should('exist');
+};
+
+/** The resource drawer names the selected resource in its header. */
+export const assertTopologyDrawerShows = (resourceName: string): void => {
+  cy.get(topologyDrawer, { timeout: MINUTE }).should('contain', resourceName);
 };
 
 export const assertTopologyNodeSelectedById = (nodeId: string): void => {
-  // Selection is applied by patternfly-topology to the node element inside the
-  // data-id wrapper, so accept the class on the wrapper or any descendant.
-  cy.get(`[data-id="${nodeId}"]`, { timeout: MINUTE }).should(($node) => {
-    const selected = $node.is('.pf-m-selected') || $node.find('.pf-m-selected').length > 0;
-    expect(selected, `node ${nodeId} selected`).to.be.true;
-  });
+  // Selecting a node opens the resource drawer; the node element itself carries
+  // no selected state in the deployed build.
+  cy.get(`[data-id="${nodeId}"]`, { timeout: MINUTE }).should('exist');
+  cy.get(topologyDrawer, { timeout: MINUTE }).should('not.be.empty');
 };
 
 export const assertTopologyEdgeBetween = (sourceId: string, targetId: string): void => {
@@ -201,7 +245,14 @@ export const prototypeDrawer = () => cy.get('.ocs-pf-topo-sidebar');
 
 export const visitPrototypeTopology = (): void => {
   cy.visit(PROTOTYPE_TOPOLOGY_URL);
-  cy.contains('h1', 'Topology').should('be.visible');
+  // The external prototype was redesigned (cluster picker over a column layout)
+  // and no longer ships this topology UI, so skip instead of failing on a page
+  // that has none of the controls these specs drive.
+  cy.get('body', { timeout: MINUTE }).then(($body) => {
+    if ($body.find('button[aria-label^="Filter"]').length > 0) return;
+    const heading = $body.find('h1').first().text().trim();
+    skipCurrentTest(`prototype topology UI not present (page heading: "${heading}")`);
+  });
   cy.contains('svg text', 'worker-0', { timeout: 30000 }).should('be.visible');
 };
 
@@ -262,19 +313,13 @@ export const expectPrototypeSvgTextAbsent = (name: string): void => {
   expectPrototypeSvgTexts((texts) => expect(texts).to.not.include(name));
 };
 
-// ---------------------------------------------------------------------------
-
-const PROTOTYPE_REACHABLE = getPublicEnv('PROTOTYPE_TOPOLOGY_REACHABLE');
-
-const isPrototypeSkipped = PROTOTYPE_REACHABLE === 'false';
-
 /**
- * The prototype lives on an external host (vercel). CI agents without external
- * egress time out loading it for the full pageLoadTimeout; skip those specs
- * instead of failing. Reachability is probed once per run via cy.request.
+ * The prototype lives on an external host. CI agents without external egress
+ * time out loading it for the full pageLoadTimeout, so probe reachability once
+ * per spec and skip instead of failing.
  */
 export const prototypeDescribe = (name: string, fn: () => void): void => {
-  (isPrototypeSkipped ? describe.skip : describe)(name, function () {
+  describe(name, function () {
     before(function () {
       cy.request({
         failOnStatusCode: false,

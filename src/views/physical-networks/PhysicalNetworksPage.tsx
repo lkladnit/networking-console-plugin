@@ -17,6 +17,7 @@ import usePhysicalNetworks from './hooks/usePhysicalNetworks';
 import ConsumersModal from './list/components/ConsumersModal';
 import ScopeSelect from './list/components/ScopeSelect';
 import PhysicalNetworksList from './list/PhysicalNetworksList';
+import { NetworksSearchType } from './utils/constants';
 import { isNMStateSimulatedAbsent } from './utils/simulation';
 import { ConfigurationDetails, ConsumersSelection, SourceAvailability } from './utils/types';
 
@@ -25,6 +26,10 @@ const PhysicalNetworksPage: FC = () => {
   const [scope, setScope] = useState<string>(ALL_NAMESPACES);
   const [selectedConfiguration, setSelectedConfiguration] = useState<ConfigurationDetails>();
   const [consumersSelection, setConsumersSelection] = useState<ConsumersSelection>();
+  // Kept here, not in the list: the list unmounts while a source reloads, and the
+  // search term must survive that refresh.
+  const [searchInput, setSearchInput] = useState('');
+  const [searchType, setSearchType] = useState<NetworksSearchType>(NetworksSearchType.Name);
 
   const { consumersAvailability, networks, sources } = usePhysicalNetworks(
     scope === ALL_NAMESPACES ? undefined : scope,
@@ -103,7 +108,11 @@ const PhysicalNetworksPage: FC = () => {
           actionsEnabled={actionsEnabled}
           consumersAvailability={consumersAvailability}
           networks={networks}
+          onSearchInputChange={setSearchInput}
+          onSearchTypeChange={setSearchType}
           onShowConsumers={(nad, networkName) => setConsumersSelection({ nad, networkName })}
+          searchInput={searchInput}
+          searchType={searchType}
           setSelectedConfiguration={setSelectedConfiguration}
           sources={sources}
         />

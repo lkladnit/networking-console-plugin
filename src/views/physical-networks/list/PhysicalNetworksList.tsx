@@ -28,7 +28,11 @@ type PhysicalNetworksListProps = {
   actionsEnabled: { configure: boolean; createVMNetwork: boolean };
   consumersAvailability: ConsumersAvailability;
   networks: PhysicalNetwork[];
+  onSearchInputChange: (value: string) => void;
+  onSearchTypeChange: (type: NetworksSearchType) => void;
   onShowConsumers: (nad: LocalnetNAD, networkName: string) => void;
+  searchInput: string;
+  searchType: NetworksSearchType;
   setSelectedConfiguration: Dispatch<SetStateAction<ConfigurationDetails>>;
   sources: PhysicalNetworksSources;
 };
@@ -37,13 +41,15 @@ const PhysicalNetworksList: FC<PhysicalNetworksListProps> = ({
   actionsEnabled,
   consumersAvailability,
   networks,
+  onSearchInputChange,
+  onSearchTypeChange,
   onShowConsumers,
+  searchInput,
+  searchType,
   setSelectedConfiguration,
   sources,
 }) => {
   const { t } = useNetworkingTranslation();
-  const [searchType, setSearchType] = useState<NetworksSearchType>(NetworksSearchType.Name);
-  const [searchInput, setSearchInput] = useState('');
   const [expandedNetworkNames, setExpandedNetworkNames] = useState<string[]>([]);
 
   const { onPaginationChange, pagination } = usePagination();
@@ -83,11 +89,11 @@ const PhysicalNetworksList: FC<PhysicalNetworksListProps> = ({
       <div className="physical-networks-table__toolbar">
         <SearchBar
           onSearchInputChange={(value) => {
-            setSearchInput(value);
+            onSearchInputChange(value);
             resetPage();
           }}
           onSearchTypeChange={(type) => {
-            setSearchType(type);
+            onSearchTypeChange(type);
             resetPage();
           }}
           searchInput={searchInput}

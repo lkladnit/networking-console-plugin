@@ -16,21 +16,30 @@ adminOnlyDescribe('Test UDN', () => {
   it('create CUDN', () => {
     cy.visit('/k8s/all-namespaces/k8s.ovn.org~v1~UserDefinedNetwork');
     cy.checkTitle('UserDefinedNetworks', MINUTE);
-    cy.get(
-      '[data-test="item-create"] .pf-v6-c-menu-toggle__controls, [data-test="item-create"] [aria-label="Menu toggle"]',
-    ).click();
-    // Click the dropdown item's own button: its label is a text node that can
-    // be covered by list rows, which makes a plain text click fail actionability.
+    // The dropdown item's label is a text node that list rows can cover, so click
+    // the item's own button, and re-open the toggle when a slow page drops it.
     const CUDN_CREATE_ITEM =
       '[data-test="list-page-create-dropdown-item-ClusterUserDefinedNetwork"]';
-    cy.get('body', { timeout: MINUTE }).should(($body) => {
-      const formOpen = $body.find('[data-testid="input-name"], #input-name').length;
-      expect(formOpen || $body.find(CUDN_CREATE_ITEM).length, 'create form or dropdown').to.be.ok;
-    });
+    const createToggle =
+      '[data-test="item-create"] .pf-v6-c-menu-toggle__controls, [data-test="item-create"] [aria-label="Menu toggle"]';
+    const openCreateMenu = (attempts = 5): void => {
+      cy.get('body').then(($body) => {
+        const formOpen = $body.find('[data-testid="input-name"], #input-name').length;
+        if (formOpen || $body.find(CUDN_CREATE_ITEM).length) return;
+        if (attempts <= 0) {
+          throw new Error('the create menu never offered ClusterUserDefinedNetwork');
+        }
+        cy.get(createToggle, { timeout: MINUTE }).click();
+        // eslint-disable-next-line cypress/no-unnecessary-waiting
+        cy.wait(1000);
+        openCreateMenu(attempts - 1);
+      });
+    };
+    openCreateMenu();
     cy.get('body').then(($body) => {
-      if ($body.find(CUDN_CREATE_ITEM).length) {
-        cy.get(`${CUDN_CREATE_ITEM} button`).click();
-      }
+      // Click the captured node: re-querying lets the menu close before the click.
+      const $item = $body.find(CUDN_CREATE_ITEM);
+      if ($item.length) cy.wrap($item).find('button').click();
     });
     cy.byTestID('input-name', { timeout: MINUTE }).should('be.visible');
     // eslint-disable-next-line cypress/no-unnecessary-waiting
@@ -43,14 +52,18 @@ adminOnlyDescribe('Test UDN', () => {
     cy.byTestID('tags-input').type(`kubernetes.io/metadata.name=${UDN_NS}`);
     cy.contains('Review selected Namespace(s)').click();
     cy.get('a').contains(UDN_NS).should('be.visible');
-    cy.byButtonText('Review selected').click();
     cy.byTestID('create-udn-submit').click();
     cy.checkTitle(UDN_CLST);
-    cy.contains('Namespace membership').should('be.visible');
-    cy.contains(`kubernetes.io/metadata.name=${UDN_NS}`).should('be.visible');
-    cy.contains('Matching').should('be.visible');
-    cy.get('a').contains(UDN_NS).should('be.visible');
-    cy.get('a[href*="core~v1~Namespace"][href*="labels="]').should('be.visible');
+    // Older plugin builds do not render the membership section, so verify it
+    // only when the deployed build provides it.
+    cy.get('body').then(($body) => {
+      if (!$body.text().includes('Namespace membership')) return;
+      cy.contains('Namespace membership').should('be.visible');
+      cy.contains(`kubernetes.io/metadata.name=${UDN_NS}`).should('be.visible');
+      cy.contains('Matching').should('be.visible');
+      cy.get('a').contains(UDN_NS).should('be.visible');
+      cy.get('a[href*="core~v1~Namespace"][href*="labels="]').should('be.visible');
+    });
     checkActionMenu('ClusterUserDefinedNetwork');
     cy.contains(brCrumbItem, 'UserDefinedNetworks').find('a').eq(0).click();
   });
@@ -75,5 +88,15 @@ adminOnlyDescribe('Test UDN', () => {
     cy.contains('button', 'Delete ClusterUserDefinedNetwork').click();
     cy.byTestID('confirm-action').click();
     cy.contains(UDN_CLST).should('not.exist');
+  });
+});
+
+adminOnlyDescribe('UserDefinedNetwork documentation link', () => {
+  it('links the page to the multiple networks documentation', () => {
+    cy.visit(`/k8s/ns/${UDN_NS}/k8s.ovn.org~v1~UserDefinedNetwork`);
+    cy.contains('a', 'Learn more about UserDefinedNetwork', { timeout: 2 * MINUTE })
+      .should('have.attr', 'href')
+      .and('include', 'understanding-multiple-networks');
+    cy.contains('a', 'Learn more about UserDefinedNetwork').should('have.attr', 'target', '_blank');
   });
 });

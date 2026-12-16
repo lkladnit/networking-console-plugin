@@ -1,5 +1,8 @@
-import { MINUTE } from '../utils/const/base';
+import { MINUTE, TEST_NS } from '../utils/const/base';
 import { NadData } from '../utils/types/nad';
+
+import { switchToYamlView } from './actions';
+import { row } from './selector-common';
 
 export const name = 'input[name="name"]';
 export const description = 'input[name="description"]';
@@ -26,13 +29,28 @@ export const ovnSubnet = 'input[name="ovn-k8s-cni-overlay.subnets"]';
 export const localnetSubnet = 'input[name="ovn-k8s-cni-overlay-localnet.subnets"]';
 export const exclude = 'input[name="ovn-k8s-cni-overlay-localnet.excludeSubnets"]';
 
-export const createNAD = (nad: NadData, networkType?: string) => {
+export const createNAD = (nad: NadData, networkType?: string, viaYaml = false) => {
+  // A rerun would otherwise fail on AlreadyExists and stay on the form.
+  cy.exec(`oc delete net-attach-def ${nad.name} -n ${TEST_NS} --ignore-not-found --wait=false`, {
+    failOnNonZeroExit: false,
+  });
   cy.visitNAD();
   cy.byButtonText('Create NetworkAttachmentDefinition').click();
-  cy.get('#form').check();
-  cy.get(name, { timeout: 10000 }).should('be.visible');
-  cy.get(name).clear();
-  cy.get(name).type(nad.name);
+  // The editor toggle mounts with the SyncedEditor, which is slow on a loaded cluster.
+  cy.get('#form', { timeout: 2 * MINUTE }).check();
+  cy.get('#form').should('be.checked');
+  // SyncedEditor keeps the name field disabled until the editor finishes
+  // mounting, which takes longer on a loaded cluster; cy.type() fails outright
+  // on a disabled element instead of retrying.
+  cy.get(name, { timeout: MINUTE }).should('be.visible').and('be.enabled');
+  // The form opens with an auto-generated `nad-<adjective>-<noun>` name applied
+  // asynchronously by SyncedEditor; wait for it before touching the field.
+  cy.get(name).should('not.have.value', '');
+  // Clearing the field makes the form regenerate `nad-<adj>-<noun>` for the
+  // empty name before the next keystroke lands (CI produced
+  // `nad-peach-panthernetwork-bridge`), so replace the value in one pass.
+  cy.get(name).type(`{selectall}${nad.name}`);
+  cy.get(name).should('have.value', nad.name);
   if (nad.description) {
     cy.get(description).clear();
     cy.get(description).type(nad.description);
@@ -89,8 +107,17 @@ export const createNAD = (nad: NadData, networkType?: string) => {
       break;
     }
   }
+  if (viaYaml) {
+    // Submitting the YAML view does not land on the details page, so verify the
+    // resource through the list instead of the `h1`.
+    switchToYamlView('NetworkAttachmentDefinition');
+    cy.get(createBtn).click();
+    cy.visit(`/k8s/ns/${TEST_NS}/k8s.cni.cncf.io~v1~NetworkAttachmentDefinition?name=${nad.name}`);
+    cy.contains(row, nad.name, { timeout: 2 * MINUTE }).should('exist');
+    return;
+  }
   cy.get(createBtn).click();
-  cy.contains(heading, nad.name).should('exist');
+  cy.contains(heading, nad.name, { timeout: 2 * MINUTE }).should('exist');
   if (nad.description) {
     cy.contains('[data-test-selector="details-item-label__Description"]', 'Description')
       .parent()

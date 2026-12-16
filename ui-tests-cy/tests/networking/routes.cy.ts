@@ -3,24 +3,53 @@ import { checkActionMenu, nameInput } from '../../views/actions';
 import { createBtn } from '../../views/nad';
 import { row } from '../../views/selector-common';
 
+const fillRouteForm = (routeName: string): void => {
+  cy.get('input#form', { timeout: MINUTE }).check();
+  cy.get('input#form').should('be.checked');
+  cy.get(nameInput).should('be.visible').and('be.enabled');
+  // SyncedEditor fills in a generated `route-<adjective>-<noun>` name once the
+  // form mounts, and clearing the field starts that generation again, which
+  // can overwrite the typed value (CI created `route-blue-dragon` instead).
+  cy.get(nameInput).should('not.have.value', '');
+  cy.get(nameInput).type(`{selectall}${routeName}`);
+  cy.get(nameInput).should('have.value', routeName);
+  cy.byButtonText('Select a Service').click();
+  cy.byButtonText(EXAMPLE).click();
+  cy.byButtonText('Select target port').click();
+  cy.get('#target-port').within(() => {
+    cy.get('button').click();
+  });
+};
+
+/**
+ * The suites leave their routes behind on shared clusters, and creating a route
+ * that already exists fails without leaving the form, so start from a clean set.
+ */
+const resetRouteFixtures = (): void => {
+  cy.exec(
+    `oc get service ${EXAMPLE} -n ${TEST_NS} 2>/dev/null || oc create service clusterip ${EXAMPLE} --tcp=80:80 -n ${TEST_NS}`,
+    { failOnNonZeroExit: false },
+  );
+  cy.exec(`oc delete route ${TEST_ROUTE_NAME} -n ${TEST_NS} --ignore-not-found --wait=false`, {
+    failOnNonZeroExit: false,
+  });
+};
+
 describe('Check Routes page', () => {
   it('create Route with form', () => {
-    cy.exec(
-      `oc get service ${EXAMPLE} -n ${TEST_NS} 2>/dev/null || oc create service clusterip ${EXAMPLE} --tcp=80:80 -n ${TEST_NS}`,
-      { failOnNonZeroExit: false },
-    );
+    resetRouteFixtures();
     cy.visit(`/k8s/ns/${TEST_NS}/routes`);
     cy.checkTitle('Routes', MINUTE);
     cy.byButtonText('Create Route').click();
-    cy.get('input#form').check();
-    cy.get(nameInput).clear();
-    cy.get(nameInput).type(TEST_ROUTE_NAME);
-    cy.byButtonText('Select a Service').click();
-    cy.byButtonText(EXAMPLE).click();
-    cy.byButtonText('Select target port').click();
-    cy.get('#target-port').within(() => {
-      cy.get('button').click();
+    // The list's Create button is expected to land on the `~new/form` route; the
+    // Route form only enables the Name field when the pathname contains it, so a
+    // console landing elsewhere leaves a disabled field and the test stuck.
+    cy.location('pathname', { timeout: MINUTE }).then((pathname) => {
+      if (!pathname.includes('~new/form')) {
+        cy.visit(`/k8s/ns/${TEST_NS}/route.openshift.io~v1~Route/~new/form`);
+      }
     });
+    fillRouteForm(TEST_ROUTE_NAME);
     cy.get(createBtn).click();
     cy.checkTitle(TEST_ROUTE_NAME);
     checkActionMenu('Route');
@@ -31,5 +60,63 @@ describe('Check Routes page', () => {
     cy.visit(`/k8s/ns/${TEST_NS}/routes?name=${TEST_ROUTE_NAME}`);
     cy.checkTitle('Routes', MINUTE);
     cy.contains(row, TEST_ROUTE_NAME, { timeout: MINUTE }).should('exist');
+  });
+});
+
+describe('Check Route location', () => {
+  const LOCATION_ROUTE = 'auto-test-route-location';
+  const LOCATION_SERVICE = 'auto-test-service-location';
+
+  before(() => {
+    cy.exec(
+      `oc apply -f - <<'YAML'
+apiVersion: v1
+kind: Service
+metadata:
+  name: ${LOCATION_SERVICE}
+  namespace: ${TEST_NS}
+spec:
+  ports:
+    - port: 80
+      targetPort: 8080
+  selector:
+    app: ${LOCATION_SERVICE}
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: ${LOCATION_ROUTE}
+  namespace: ${TEST_NS}
+spec:
+  to:
+    kind: Service
+    name: ${LOCATION_SERVICE}
+YAML`,
+      { timeout: 2 * MINUTE },
+    );
+    // The list only renders a location once the ingress controller admits the route.
+    cy.exec(
+      `bash -c 'for i in $(seq 1 36); do h=$(oc get route ${LOCATION_ROUTE} -n ${TEST_NS} -o jsonpath="{.status.ingress[0].host}" 2>/dev/null); [ -n "$h" ] && exit 0; sleep 5; done; oc get route ${LOCATION_ROUTE} -n ${TEST_NS} -o yaml; exit 1'`,
+      { timeout: 4 * MINUTE },
+    );
+  });
+
+  after(() => {
+    cy.exec(
+      `oc delete route ${LOCATION_ROUTE} -n ${TEST_NS} --ignore-not-found --wait=false; oc delete service ${LOCATION_SERVICE} -n ${TEST_NS} --ignore-not-found --wait=false`,
+      { failOnNonZeroExit: false, timeout: MINUTE },
+    );
+  });
+
+  it('links the route to its assigned host', () => {
+    cy.exec(
+      `oc get route ${LOCATION_ROUTE} -n ${TEST_NS} -o jsonpath='{.status.ingress[0].host}'`,
+      { timeout: MINUTE },
+    ).then(({ stdout: host }) => {
+      cy.visit(`/k8s/ns/${TEST_NS}/route.openshift.io~v1~Route`);
+      cy.contains(row, LOCATION_ROUTE, { timeout: 2 * MINUTE }).should('exist');
+      // The cell truncates the long URL, so assert the link target only.
+      cy.get(`tbody a[href="http://${host.trim()}"]`, { timeout: 2 * MINUTE }).should('exist');
+    });
   });
 });

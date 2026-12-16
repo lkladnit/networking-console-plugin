@@ -1,5 +1,5 @@
 import { adminOnlyDescribe, K8S_KIND, TEST_NS } from '../../utils/const/base';
-import { NAD_BRIDGE, NAD_BRIDGE_PORT_ISOLATION } from '../../utils/const/nad';
+import { NAD_BRIDGE, NAD_BRIDGE_PORT_ISOLATION, NAD_BRIDGE_YAML } from '../../utils/const/nad';
 import { createNAD } from '../../views/nad';
 
 adminOnlyDescribe('Test linux bridge NAD', () => {
@@ -7,7 +7,11 @@ adminOnlyDescribe('Test linux bridge NAD', () => {
     createNAD(NAD_BRIDGE);
   });
 
-  // Polarion: CNV-16885 — OCPNETUI-200
+  it('create NAD with YAML', () => {
+    createNAD(NAD_BRIDGE_YAML, undefined, true);
+    cy.deleteResource(K8S_KIND.NAD, NAD_BRIDGE_YAML.name, TEST_NS);
+  });
+
   it('create NAD with Port isolation checked', () => {
     createNAD(NAD_BRIDGE_PORT_ISOLATION);
 

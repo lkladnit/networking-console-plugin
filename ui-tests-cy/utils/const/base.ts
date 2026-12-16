@@ -22,7 +22,6 @@ export const MINUTE = 60000;
 
 export const UDN_LABEL = 'k8s.ovn.org/primary-user-defined-network';
 export const CUDN_MEMBER_LABEL = 'e2e.networking-console-plugin/cudn';
-export const CUDN_31_MEMBER_LABEL = 'e2e.networking-console-plugin/cudn-31';
 export const LOCALNET_MEMBER_LABEL = 'e2e.networking-console-plugin/localnet';
 
 export enum K8S_KIND {
